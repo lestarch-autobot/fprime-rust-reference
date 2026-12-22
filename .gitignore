@@ -10,6 +10,8 @@ cmake_install.cmake
 
 # Python
 __pycache__/
+fprime-venv/
+venv/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
@@ -17,6 +19,7 @@ __pycache__/
 # Cargo
 **/target/
 Cargo.lock
+!test/int/sequences/Cargo.lock
 
 # Logs / runtime
 logs/
@@ -28,5 +31,8 @@ logs/
 
 # Data product staging
 DpCat/
-.evidence/
+PrmDb.dat
 coverage/
+
+# Unit test seeds
+seed-history

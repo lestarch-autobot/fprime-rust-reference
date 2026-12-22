@@ -1,0 +1,79 @@
+# Build, unit tests, sequence ground tests and GDS integration tests of the reference deployment.
+name: "CI"
+
+on:
+  push:
+    branches: [main, devel]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  DICTIONARY: build-artifacts/Linux/FprimeRustReference_ReferenceDeployment/dict/ReferenceDeploymentTopologyDictionary.json
+  BINARY: build-artifacts/Linux/FprimeRustReference_ReferenceDeployment/bin/FprimeRustReference_ReferenceDeployment
+
+jobs:
+  unit-tests:
+    name: "Unit tests"
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: "Install"
+        run: pip install -r requirements.txt
+      - name: "Unit tests"
+        run: |
+          fprime-util generate --ut
+          fprime-util check --all -j4
+
+  integration-tests:
+    name: "Build and integration tests"
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: "Install"
+        run: pip install -r requirements.txt
+      # Links fail unless the executable holds one Rust archive and one Rust standard library
+      - name: "Build"
+        run: |
+          fprime-util generate
+          fprime-util build -j4
+      # F Prime pins the fprime-wasm release and its digest
+      - name: "Setup fprime-wasm"
+        uses: ./lib/fprime/.github/actions/setup-fprime-wasm
+      - name: "Sequence ground tests"
+        working-directory: test/int/sequences
+        run: |
+          fprime-wasm build
+          fprime-wasm verify
+          fprime-wasm test
+      - name: "Integration tests"
+        run: |
+          fprime-gds --gui none --dictionary "${DICTIONARY}" --app "${BINARY}" --logs gds-logs &
+          sleep 15
+          pytest test/int --dictionary "${DICTIONARY}" --junitxml=integration.xml
+      - name: "GDS logs"
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gds-logs
+          path: gds-logs/

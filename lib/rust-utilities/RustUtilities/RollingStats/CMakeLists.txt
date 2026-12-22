@@ -1,0 +1,20 @@
+register_fprime_module(
+    AUTOCODER_INPUTS
+        "${CMAKE_CURRENT_LIST_DIR}/RollingStats.fpp"
+    SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/RollingStats.rs"
+    DEPENDS
+        RustUtilities_Ports
+)
+
+register_fprime_ut(
+    AUTOCODER_INPUTS
+        "${CMAKE_CURRENT_LIST_DIR}/RollingStats.fpp"
+    SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/RollingStatsTester.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/RollingStatsTestMain.cpp"
+    DEPENDS
+        RustUtilities_RollingStats
+        STest
+    UT_AUTO_HELPERS
+)

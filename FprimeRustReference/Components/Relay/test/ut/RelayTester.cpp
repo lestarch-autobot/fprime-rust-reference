@@ -13,14 +13,14 @@ namespace FprimeRustReference {
 // Construction and destruction
 // ----------------------------------------------------------------------
 
-RelayTester::RelayTester()
-    : RelayGTestBase("RelayTester", RelayTester::MAX_HISTORY_SIZE),
-      component("Relay") {
-  this->initComponents();
-  this->connectPorts();
+RelayTester::RelayTester() : RelayGTestBase("RelayTester", RelayTester::MAX_HISTORY_SIZE), component("Relay") {
+    this->initComponents();
+    this->connectPorts();
 }
 
-RelayTester::~RelayTester() { this->component.deinit(); }
+RelayTester::~RelayTester() {
+    this->component.deinit();
+}
 
 // ----------------------------------------------------------------------
 // Tests
@@ -36,7 +36,9 @@ void RelayTester::forwardsCount() {
 
 void RelayTester::relayedTelemetry() {
     REQUIREMENT("REQ-Relay-002");
-    COMMENT("UT-Relay-2: three invocations publish Relayed = 1, 2, 3; with countOut unconnected the count is dropped and Relayed still increments");
+    COMMENT(
+        "UT-Relay-2: three invocations publish Relayed = 1, 2, 3; with countOut unconnected the count is dropped and "
+        "Relayed still increments");
     for (U32 i = 1; i <= 3; i++) {
         this->invoke_to_countIn(0, i);
         ASSERT_TLM_Relayed_SIZE(i);
@@ -47,7 +49,9 @@ void RelayTester::relayedTelemetry() {
 
 void RelayTester::unconnectedOutput() {
     REQUIREMENT("REQ-Relay-002");
-    COMMENT("UT-Relay-2: three invocations publish Relayed = 1, 2, 3; with countOut unconnected the count is dropped and Relayed still increments");
+    COMMENT(
+        "UT-Relay-2: three invocations publish Relayed = 1, 2, 3; with countOut unconnected the count is dropped and "
+        "Relayed still increments");
     // A second instance whose countOut is left unconnected; telemetry and time go to this tester
     Relay bare("bare");
     bare.init(0);
@@ -59,4 +63,4 @@ void RelayTester::unconnectedOutput() {
     ASSERT_TLM_Relayed(0, 1);
 }
 
-} // namespace FprimeRustReference
+}  // namespace FprimeRustReference

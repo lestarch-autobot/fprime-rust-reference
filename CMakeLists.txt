@@ -1,11 +1,8 @@
 ####
 # fprime-rust-reference root CMakeLists.txt
 #
-# Sets up the build for the FprimeRustReference project, which demonstrates
-# the fprime-rust autocoder by hosting two Rust-backed components
-# (``RustCounter``, ``RustMonitor``) and a C++ ``Relay`` inside a standard F Prime topology.  This file is
-# intentionally minimal -- the F Prime CMake API does the heavy lifting
-# once the autocoder target has been registered.
+# Sets up the build for the FprimeRustReference project, which runs components written in Rust, from the project and from
+# a second library, next to C++ components and ``Svc.WasmSequencer`` in one F Prime topology.
 ####
 cmake_minimum_required(VERSION 3.24.2)
 project(FprimeRustReference C CXX)

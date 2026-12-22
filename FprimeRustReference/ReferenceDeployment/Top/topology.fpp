@@ -1,4 +1,4 @@
-module FprimeRustReference {
+module ReferenceDeployment {
 
   # ----------------------------------------------------------------------
   # Symbolic constants for port numbers
@@ -12,7 +12,7 @@ module FprimeRustReference {
 
 
 
-  deployment topology FprimeRustReference {
+  deployment topology ReferenceDeployment {
     # ----------------------------------------------------------------------
     # Subtopology instances
     # ----------------------------------------------------------------------
@@ -34,11 +34,14 @@ module FprimeRustReference {
     instance linuxTimer
     instance comDriver
 
-    # The Rust-backed reference component, declared in instances.fpp.
+    instance cmdSeq
+    instance wasmSeq
+
+    # Components implemented in Rust, and the C++ relay between two of them
     instance rustCounter
     instance rustMonitor
+    instance rollingStats
     instance relay
-    instance rustTester
 
     # ----------------------------------------------------------------------
     # Pattern graph specifiers
@@ -62,7 +65,7 @@ module FprimeRustReference {
     # Telemetry packets
     # ----------------------------------------------------------------------
 
-    include "Packets.fppi"
+    include "ReferenceDeploymentPackets.fppi"
 
     # ----------------------------------------------------------------------
     # Direct graph specifiers
@@ -85,9 +88,12 @@ module FprimeRustReference {
       rateGroup1Comp.RateGroupMemberOut[6] -> rustCounter.tick
       rateGroup1Comp.RateGroupMemberOut[7] -> rustMonitor.run
 
-      # Rate group 2 (0.5 Hz):  bookkeeping for file management.
+      # Rate group 2 (0.5 Hz):  file management and sequencing.
       rateGroupDriverComp.CycleOut[Ports_RateGroups.rateGroup2] -> rateGroup2Comp.CycleIn
       rateGroup2Comp.RateGroupMemberOut[0] -> FileHandling.Subtopology.fileManagerSchedIn
+      rateGroup2Comp.RateGroupMemberOut[1] -> cmdSeq.schedIn
+      rateGroup2Comp.RateGroupMemberOut[2] -> wasmSeq.checkTimers
+      rateGroup2Comp.RateGroupMemberOut[3] -> wasmSeq.writeTelemetry
 
       # Rate group 3 (0.25 Hz): health checking + buffer-pool / data-product
       # housekeeping.
@@ -97,6 +103,7 @@ module FprimeRustReference {
       rateGroup3Comp.RateGroupMemberOut[2] -> DataProducts.Subtopology.dpBufferManagerSchedIn
       rateGroup3Comp.RateGroupMemberOut[3] -> DataProducts.Subtopology.dpWriterSchedIn
       rateGroup3Comp.RateGroupMemberOut[4] -> DataProducts.Subtopology.dpMgrSchedIn
+      rateGroup3Comp.RateGroupMemberOut[5] -> CdhCore.Subtopology.eventsRun
     }
 
     connections Communications {
@@ -121,13 +128,12 @@ module FprimeRustReference {
       # Router <-> CmdDispatcher
       ComCcsds.Subtopology.commandOut        -> CdhCore.Subtopology.seqCmdBuff
       CdhCore.Subtopology.seqCmdStatus       -> ComCcsds.Subtopology.cmdResponseIn
-    }
 
-    connections RustTester {
-      # BURST_CMD_U32 packets enter the dispatcher as sequencer 1 (0 is the uplink router); status comes back on
-      # the matching index so the dispatcher tracks each burst command normally
-      rustTester.cmdBurstOut             -> CdhCore.cmdDisp.seqCmdBuff[1]
-      CdhCore.cmdDisp.seqCmdStatus[1]    -> rustTester.cmdBurstStatus
+      # Sequencers <-> CmdDispatcher
+      cmdSeq.comCmdOut                       -> CdhCore.Subtopology.seqCmdBuff
+      CdhCore.Subtopology.seqCmdStatus       -> cmdSeq.cmdResponseIn
+      wasmSeq.cmdOut                         -> CdhCore.Subtopology.seqCmdBuff
+      CdhCore.Subtopology.seqCmdStatus       -> wasmSeq.cmdResponseIn
     }
 
     connections ComCcsds_FileHandling {
@@ -146,11 +152,20 @@ module FprimeRustReference {
     }
 
     connections RustReference {
+      # Rust to C++ to Rust
       rustCounter.countOut -> relay.countIn
       relay.countOut       -> rustMonitor.countIn
+
+      # Rust to Rust, across two libraries
+      rustMonitor.sampleOut -> rollingStats.sampleIn
+    }
+
+    connections WasmSequencer {
+      # Telemetry and parameter reads made by running sequences
+      wasmSeq.getTlmChan -> CdhCore.tlmSend.TlmGet
+      wasmSeq.getParam   -> FileHandling.prmDb.getPrm
     }
 
   }
-
 
 }

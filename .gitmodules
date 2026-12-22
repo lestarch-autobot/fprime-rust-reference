@@ -4,4 +4,4 @@
 [submodule "lib/fprime-rust"]
 	path = lib/fprime-rust
 	url = https://github.com/lestarch-autobot/fprime-rust.git
-	branch = main
+	branch = devel

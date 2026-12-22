@@ -1,15 +1,13 @@
-# Reference override of Svc/Subtopologies/CdhCore/CdhCoreConfig/CdhCoreConfig.fpp (same file name; see user manual, subtopologies)
+# Reference override of Svc/Subtopologies/CdhCore/CdhCoreConfig/CdhCoreConfig.fpp
 module CdhCoreConfig {
     #Base ID for the CdhCore Subtopology, all components are offsets from this base ID
     constant BASE_ID = 0x01000000
     
     module QueueSizes {
-        # 20: a Rust queued component draining its 10-deep queue answers up to 10 commands in one burst, and the
-        # dispatcher must hold those responses plus the dispatches in flight (reference override, DEVELOPMENT iteration 2)
+        # A queued component draining its 10-deep queue answers up to 10 commands in one burst; the dispatcher holds
+        # those responses on top of the dispatches in flight
         constant cmdDisp     = 20
-        # 40: one RustTester DUMP_COVERAGE window is at most 8 CoverageChunk + 8 CoverageObject + 1 CoverageDumpDone
-        # = 17 events in one burst, and the EventManager queue drops on overflow (re-entry, design review item 1)
-        constant events      = 40
+        constant events      = 10
         constant tlmSend     = 10
         constant $health     = 25
     }

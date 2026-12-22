@@ -5,6 +5,7 @@ register_fprime_module(
         "${CMAKE_CURRENT_LIST_DIR}/RustMonitor.rs"
     DEPENDS
         FprimeRustReference_Ports
+        RustUtilities_Ports
 )
 
 register_fprime_ut(

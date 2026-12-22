@@ -9,7 +9,7 @@
 // acknowledged.
 // ======================================================================
 // Used to access topology functions
-#include <FprimeRustReference/ReferenceDeployment/Top/FprimeRustReferenceTopology.hpp>
+#include <FprimeRustReference/ReferenceDeployment/Top/ReferenceDeploymentTopology.hpp>
 // Used for signal handling shutdown
 #include <signal.h>
 // Used for command line argument processing
@@ -41,7 +41,7 @@ void print_usage(const char* app) {
  * @param signum
  */
 static void signalHandler(int signum) {
-    FprimeRustReference::stopRateGroups();
+    ReferenceDeployment::stopRateGroups();
 }
 
 /**
@@ -82,7 +82,7 @@ int main(int argc, char* argv[]) {
         }
     }
     // Object for communicating state to the reference topology
-    FprimeRustReference::TopologyState inputs;
+    ReferenceDeployment::TopologyState inputs;
     inputs.hostname = hostname;
     inputs.port = port_number;
 
@@ -92,9 +92,9 @@ int main(int argc, char* argv[]) {
     Fw::Logger::log("Hit Ctrl-C to quit\n");
 
     // Setup, cycle, and teardown topology
-    FprimeRustReference::setupTopology(inputs);
-    FprimeRustReference::startRateGroups(Fw::TimeInterval(1, 0));  // Program loop cycling rate groups at 1Hz
-    FprimeRustReference::teardownTopology(inputs);
+    ReferenceDeployment::setupTopology(inputs);
+    ReferenceDeployment::startRateGroups(Fw::TimeInterval(1, 0));  // Program loop cycling rate groups at 1Hz
+    ReferenceDeployment::teardownTopology(inputs);
     Fw::Logger::log("Exiting...\n");
     return 0;
 }
