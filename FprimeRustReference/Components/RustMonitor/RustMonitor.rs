@@ -23,6 +23,10 @@ impl Component for RustMonitor {
             ctx.log_WARNING_HI_LimitExceeded(count, self.limit);
             ctx.tlmWrite_Exceedances(self.exceedances);
         }
+        if ctx.isConnected_sampleOut_OutputPort(0) {
+            let mean = ctx.sampleOut_out(0, count);
+            ctx.tlmWrite_MeanCount(mean);
+        }
     }
 
     fn run_handler(&mut self, ctx: &mut Context<'_>, port_num: FwIndexType, context: u32) {

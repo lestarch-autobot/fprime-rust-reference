@@ -15,6 +15,9 @@ module FprimeRustReference {
     @ Count relayed from the C++ Relay component
     async input port countIn: FprimeRustReference.Count drop
 
+    @ Forwards each count to a statistics component and receives the mean of the counts; may stay unconnected
+    output port sampleOut: RustUtilities.Sample
+
     # ----------------------------------------------------------------------
     # Special ports
     # ----------------------------------------------------------------------
@@ -75,6 +78,9 @@ module FprimeRustReference {
 
     @ Limit in effect
     telemetry Limit: U32 id 3
+
+    @ Mean of the counts, as answered on sampleOut
+    telemetry MeanCount: F64 id 4
 
   }
 

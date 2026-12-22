@@ -1,4 +1,4 @@
-module FprimeRustReference {
+module ReferenceDeployment {
 
   # ----------------------------------------------------------------------
   # Base ID Convention
@@ -12,10 +12,8 @@ module FprimeRustReference {
   #   CC  = Component digits (00-FF)
   #   xxx = Reserved for internal component items (events, commands, telemetry)
   #
-  # The reference deployment intentionally keeps a tiny set of instances --
-  # just what is required to drive ``rustCounter``, ``rustMonitor`` and ``relay`` from fprime-gds and watch
-  # its commands, events, and telemetry round-trip.  Real deployments will
-  # add their own instances alongside the ones below.
+  # ``rustCounter``, ``rustMonitor`` and ``rollingStats`` are implemented in Rust; ``relay`` is their C++ peer and
+  # ``wasmSeq`` runs sequences that command them.
 
   # ----------------------------------------------------------------------
   # Defaults
@@ -45,9 +43,20 @@ module FprimeRustReference {
     stack size Default.STACK_SIZE \
     priority 41
 
-  # The Rust-backed reference component instances.  RustCounter handlers live in
-  # ``FprimeRustReference/Components/RustCounter/RustCounter.rs`` and the C++
-  # shim is generated at build time by the ``fprime-rust`` autocoder.
+  instance cmdSeq: Svc.CmdSequencer base id 0x10004000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 20
+
+  # Its Rust interpreter is linked from the same archive, and Rust std, as the Rust components below
+  instance wasmSeq: Svc.WasmSequencer base id 0x10005000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 20 {
+      phase Fpp.ToCpp.Phases.configComponents """
+        wasmSeq.configure(Svc::WasmSequencer::Config(), memAllocator);
+        """
+    }
 
   instance rustCounter: FprimeRustReference.RustCounter base id 0x10016000 \
     queue size Default.QUEUE_SIZE \
@@ -74,9 +83,9 @@ module FprimeRustReference {
   instance linuxTimer: Svc.LinuxTimer base id 0x10024000
 
   instance comDriver: Drv.TcpClient base id 0x10025000
+
   instance relay: FprimeRustReference.Relay base id 0x10026000
 
-  @ Harness tester: run-start markers and coverage dumps (not UUT)
-  instance rustTester: FprimeRustReference.RustTester base id 0x10027000
+  instance rollingStats: RustUtilities.RollingStats base id 0x10027000
 
 }

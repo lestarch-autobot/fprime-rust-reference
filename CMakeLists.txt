@@ -1,11 +1,8 @@
 ####
 # fprime-rust-reference root CMakeLists.txt
 #
-# Sets up the build for the FprimeRustReference project, which demonstrates
-# the fprime-rust autocoder by hosting two Rust-backed components
-# (``RustCounter``, ``RustMonitor``) and a C++ ``Relay`` inside a standard F Prime topology.  This file is
-# intentionally minimal -- the F Prime CMake API does the heavy lifting
-# once the autocoder target has been registered.
+# Sets up the build for the FprimeRustReference project, which runs components written in Rust, from the project and from
+# a second library, next to C++ components and ``Svc.WasmSequencer`` in one F Prime topology.
 ####
 cmake_minimum_required(VERSION 3.24.2)
 project(FprimeRustReference C CXX)
@@ -17,6 +14,12 @@ project(FprimeRustReference C CXX)
 # loading ``settings.ini`` and arranging the build graph.
 ###
 include("${CMAKE_CURRENT_LIST_DIR}/lib/fprime/cmake/FPrime.cmake")
+
+# F Prime installs the deployment of every build cache into build-artifacts. Keep the one ``fprime-util check --all``
+# builds in the unit-test build cache, so that it does not replace the deployment of ``fprime-util build``.
+if (BUILD_TESTING)
+    set(FPRIME_INSTALL_DEST "${CMAKE_BINARY_DIR}/build-artifacts")
+endif()
 
 # Set up the Rust integration: registers the fprime_rust build target.  This must happen *between*
 # ``FPrime.cmake`` and ``fprime_setup_included_code()``, the same shape as fprime-python-reference's

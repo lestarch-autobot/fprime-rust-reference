@@ -1,179 +1,157 @@
-# fprime-rust-reference
+# F Prime Rust Reference: Implementing Components in Rust
 
-Reference deployment that demonstrates the
-[`fprime-rust`](https://github.com/lestarch-autobot/fprime-rust) autocoder by
-hosting two Rust components (`RustCounter`, an active counter with RESET/BUMP commands and a
-`THRESHOLD` parameter; `RustMonitor`, a queued limit monitor with SET_LIMIT, whose overflow hook answers BUSY on a full queue) and a C++ `Relay`
-between them inside a standard F Prime topology.  The structure mirrors
-[`fprime-python-reference`](https://github.com/fprime-community/fprime-python-reference):
+[`fprime-rust`](https://github.com/lestarch-autobot/fprime-rust) provides an autocoder that binds F Prime components to
+implementations written in Rust. `fprime-rust-reference` (this repository) is a reference project that builds on it. It has
+the shape of [`fprime-python-reference`](https://github.com/fprime-community/fprime-python-reference).
 
+The deployment also ships F Prime's `Svc.WasmSequencer`, whose WebAssembly interpreter is written in Rust, and runs
+sequences on it that command the Rust components. Components and interpreter are linked into the executable as one Rust
+archive with one Rust standard library.
+
+## Example components
+
+| Component | Kind | Language | Purpose |
+|---|---|---|---|
+| [`RustCounter`](FprimeRustReference/Components/RustCounter/docs/sdd.md) | active | Rust | counter with commands, events, telemetry and a `THRESHOLD` parameter |
+| [`RustMonitor`](FprimeRustReference/Components/RustMonitor/docs/sdd.md) | queued | Rust | compares counts with a commanded limit; answers BUSY on a full queue |
+| [`RollingStats`](lib/rust-utilities/RustUtilities/RollingStats/docs/sdd.md) | passive | Rust | statistics of the counts; lives in a second library, `lib/rust-utilities` |
+| [`Relay`](FprimeRustReference/Components/Relay/docs/sdd.md) | passive | C++ | forwards counts from `RustCounter` to `RustMonitor` |
+
+```mermaid
+flowchart LR
+  G[ground or wasmSeq] -- commands --> C[rustCounter, Rust]
+  C -- count --> R[relay, C++] -- count --> M[rustMonitor, Rust]
+  M -- sample --> S[rollingStats, Rust, lib/rust-utilities]
+  S -. mean .-> M
 ```
-fprime-rust-reference/
-├── CMakeLists.txt              # Loads F Prime and registers fprime-rust target
-├── settings.ini                # framework_path + library_locations
-├── lib/
-│   ├── fprime/                 # submodule  -> github.com/nasa/fprime
-│   └── fprime-rust/            # submodule  -> github.com/lestarch-autobot/fprime-rust
-├── FprimeRustReference/
-│   ├── Components/             # project-specific components
-│   │   ├── RustCounter/        # active Rust component  (RustCounter.rs)
-│   │   ├── RustMonitor/        # queued Rust component (RustMonitor.rs)
-│   │   └── Relay/              # C++ component forwarding counts to the monitor
-│   └── ReferenceDeployment/    # topology + Main.cpp
-├── bench/                      # native_flash.py / native_dump.py for the test bench
-└── requirements.txt
-```
 
-## Quick start
+## Building
+
+The build needs a [Rust toolchain](https://www.rust-lang.org/tools/install), 1.87 or newer, with `cargo` on the `PATH`. CI
+builds this project with 1.100.0; `fprime-rust`'s CI builds its fixture project, `Svc.WasmSequencer` included, with 1.87.0.
+
+Clone the `devel` branch with its submodules, and install `requirements.txt` into a virtual environment:
 
 ```bash
-git clone --recurse-submodules https://github.com/lestarch-autobot/fprime-rust-reference.git
+git clone --branch devel --recurse-submodules https://github.com/lestarch-autobot/fprime-rust-reference.git
 cd fprime-rust-reference
-
-# 1. Set up an F Prime venv and install fprime-rust
 python3 -m venv fprime-venv
-source fprime-venv/bin/activate
+. fprime-venv/bin/activate
 pip install -r requirements.txt
+```
 
-# 2. Generate + build the deployment (cargo must be on PATH)
-pip install -e lib/fprime-rust   # fprime-rust-ac is needed by CMake (N-2)
+Then build:
+
+```bash
+. fprime-venv/bin/activate
 fprime-util generate
-fprime-util build -j$(nproc)
-
-# 3. Run the binary alongside fprime-gds
-fprime-gds --gui none &                                          # one terminal
-./build-artifacts/Linux/FprimeRustReference/bin/FprimeRustReference  # another terminal
-
-# 4. Talk to the Rust components
-fprime-cli command-send FprimeRustReference.rustCounter.RESET
-fprime-cli command-send FprimeRustReference.rustCounter.BUMP --arguments 7
-fprime-cli command-send FprimeRustReference.rustMonitor.SET_LIMIT --arguments 4
-fprime-cli channels    # Counter, TickCount, Limit, LastCount, Exceedances, Relayed
+fprime-util build
 ```
 
-## What's in a Rust component?
+The first `fprime-util generate` downloads the `spacewasm` crates from crates.io. Every link ends with a check that the executable holds one
+Rust archive, one Rust standard library and the `spacewasm` version F Prime pins; the build fails otherwise. See
+[the fprime-rust SDD](https://github.com/lestarch-autobot/fprime-rust/blob/devel/docs/sdd.md#one-rust-standard-library-shared-with-f-primes-wasmsequencer).
 
-```
-FprimeRustReference/Components/RustCounter/
-├── RustCounter.fpp        # FPP model — annotated `@ fprime-rust`
-├── RustCounter.rs         # User-authored Rust handlers (impl Component for RustCounter)
-├── docs/sdd.md            # design + unit-test list
-├── test/ut/               # GTest unit tests over the generated shim (fprime-util check)
-└── CMakeLists.txt         # register_fprime_module(... SOURCES RustCounter.rs)
-```
+## Running
 
-Each build regenerates the C++ shim, the Rust base module (`rustcounter_base.rs`) and a
-`RustCounter.template.rs` in the module build directory; all Rust components of the deployment are
-linked from one `libfprime_rust_<Deployment>.a`. See the
-[`fprime-rust` README](https://github.com/lestarch-autobot/fprime-rust) for the full design.
-
-## System test harness (fth)
-
-The system-test plan for the reference deployment lives in
-`FprimeRustReference/ReferenceDeployment/test/int/` (`plan.json` + rendered `plan.md`, `planted_faults.py`
-helpers and planted-fault menu, `bench.json` native bench, `test_rust_reference.py` stimulus, one pytest per
-plan test L0-1..L7-1) and runs under the F Prime testing harness `fth` pinned by the campaign
-(`fprime-testing-harness` 855dd4f = v0.1.2). `bench/native_recorder.py` and `bench/native_send.py` adapt
-`fprime-cli` to the record layout `fth` exports (see A3/A4 in the plan's decision log).
+From the root of the project, start the GDS, which also starts the flight software:
 
 ```bash
-export PATH="$PWD/venv/bin:/usr/bin:$PATH"          # a conda gcc may shadow /usr/bin
-pip install git+https://github.com/lestarch-autobot/fprime-testing-harness@855dd4f9901469d1d06400fa0759ea8793614f8e
-(cd FprimeRustReference/ReferenceDeployment && fprime-util generate && fprime-util build -j8)
-T=$PWD/FprimeRustReference/ReferenceDeployment/test/int
-OUT=~/campaign-out                                   # run dirs, manifests and images live OUTSIDE the git trees
-mkdir -p $OUT/images $OUT/dev
-cp build-artifacts/Linux/FprimeRustReference_ReferenceDeployment/bin/FprimeRustReference_ReferenceDeployment $OUT/images/FprimeRustReference.bin
-
-# plan + stimulus consistency (helpers bind, every planted-fault `fails` predicate is a declared check)
-fth verify-plan $T/plan.json --tests $T --bench $T/bench.json
-
-# manifest: pinned UUT / fprime / harness trees, plan, menu, bench, stimulus and the image's Svc.Version strings
-cd $OUT/dev && fth manifest --uut $OLDPWD/lib/fprime-rust --harness $OLDPWD --repo fprime=$OLDPWD/lib/fprime \
-  --plan $T/plan.json --image FprimeRustReference=$OUT/images/FprimeRustReference.bin \
-  --menu $T/faults-menu.json --bench $T/bench.json --tests $T -o manifest.json
-
-# dry run: no deployment, every command logged, every check "not evaluated: dry-run"
-fth run --run-dir $OUT/runs/dry --manifest manifest.json --plan $T/plan.json --bench $T/bench.json --tests $T --dry-run --unsealed
-
-# the whole plan on the native bench (fth launches fprime-gds + the deployment from bench.json, records, judges)
-fth run --run-dir $OUT/runs/clean --manifest manifest.json --plan $T/plan.json --bench $T/bench.json --tests $T --unsealed
-cat $OUT/runs/clean/runner/report.md
-
-# helper known-answer tests (plain pytest; not a plan test, fth never collects it). -B and
-# no:cacheprovider keep __pycache__/.pytest_cache out of test/int: fth refuses a stimulus dir
-# holding __pycache__ (delete `$T/__pycache__ $T/.pytest_cache` before any fth run/verify-plan/manifest)
-python -B -m pytest $T/helpers_kat.py -q -p no:cacheprovider
-
-# one test only (pytest selection after the fth options)
-fth run --run-dir $OUT/runs/l0-1 --manifest manifest.json --plan $T/plan.json --bench $T/bench.json --tests $T --unsealed -k test_L0_1
-
-# a planted fault, development style (its `fails` set must FAIL, everything else PASS)
-fth run --run-dir $OUT/runs/bump-zero --manifest manifest.json --plan $T/plan.json --bench $T/bench.json --tests $T --unsealed --plant L5-1=bump_zero
+. fprime-venv/bin/activate
+fprime-gds --app build-artifacts/*/FprimeRustReference_ReferenceDeployment/bin/FprimeRustReference_ReferenceDeployment
 ```
 
-Before every launch make sure no other deployment/GDS actor is up (`ss -ltnp | grep 5000` empty) and kill the
-processes you started by their PID only. The stimulus must stay blind to the draw: no fixture exposes the
-sealed faults, and `fth verify-plan --tests` refuses a test that names them.
+> [!NOTE]
+> The flight software runs in the directory of its executable, so uplinked files and `PrmDb.dat` are stored there. Without
+> `--app`, `fprime-gds` looks for the only file in that directory and stops with `Multiple app candidates` once there are more.
 
-### Coverage evidence (development only, never the RfR image)
+Send `ReferenceDeployment.rustCounter.BUMP` from the *Commanding* tab, then watch `Counter`, `LastCount` and `Mean` under
+*Channels* and the components' events under *Events*.
+
+## Sequences
+
+[`test/int/sequences`](test/int/sequences/README.md) holds sequences written in Rust, compiled to WebAssembly against the
+deployment's dictionary. They need the `wasm32v1-none` target and
+[`fprime-wasm`](https://github.com/fprime-community/fprime-wasm):
 
 ```bash
-# twin build (see "Harness tester and coverage twin"); always name the build cache explicitly — without
-# --build-cache fprime-util picks the most recent cache and installs the twin into build-artifacts/
-# pure image  : build-fprime-automatic-native/bin/Linux/FprimeRustReference_ReferenceDeployment   (nm | grep -c ' T __gcov' == 0)
-# twin image  : build-fprime-automatic-native-cov/bin/Linux/FprimeRustReference_ReferenceDeployment
-# coverage run: the main plan on the twin; bench-cov.json's flash step deletes every .gcda under the twin cache first
-fth manifest ... --image FprimeRustReference=<twin.bin> --bench $T/bench-cov.json -o manifest-cov.json
-fth run --run-dir $OUT/runs/cov-run --manifest manifest-cov.json --plan $T/plan.json --bench $T/bench-cov.json --tests $T --unsealed
-# dump run + UT coverage + pure run -> dev-evidence/ (dev-campaign makes the dump manifest and runs test/int/gcov-dump
-# with bench-dump.json, which leaves the .gcda files alone; the three --filter values are the plan's coverage.system.scope)
-fth dev-campaign --out $OUT/dev-evidence --plan $T/plan.json --tests $T --bench $T/bench-dump.json --ut-coverage <gcovr dir> \
-  --coverage-run $OUT/runs/cov-run --coverage-manifest manifest-cov.json --dump-run $OUT/runs/dump-run \
-  --dump-plan $T/gcov-dump/plan.json --dump-tests $T/gcov-dump --gcno-root build-fprime-automatic-native-cov --project-root . \
-  --filter FprimeRustReference/Components/ --filter lib/fprime-rust/FprimeRust/ \
-  --filter 'build-fprime-automatic-native-cov/FprimeRustReference/Components/.*/(?!.*Ac\.cpp$)[^/]*\.cpp$' \
-  --gcov <gcov of the GCC that built the twin> --pure-run $OUT/runs/clean --pure-manifest manifest.json
+rustup target add wasm32v1-none
+cargo install --locked fprime-wasm@0.2.0-rc.8
+(cd test/int/sequences && fprime-wasm build)
 ```
 
-## Harness tester and coverage twin
+To run one by hand, uplink `test/int/sequences/target/wasm32v1-none/release/rust_components.wasm` from the *Uplink* tab. The
+destination there is a folder: enter `.`, the directory the flight software runs in. The event `FileReceived` names
+`./rust_components.wasm`. Then send this command from the *Commanding* tab:
 
-`FprimeRustReference.RustTester` (`rustTester`, base id 0x10027000, plain C++, `Components/RustTester/`) is the
-harness tester of fprime-system-test-harness §1(4): `MARK(id)` emits `Marker {}` (the fth run-start marker) and
-`DUMP_COVERAGE(start, count)` pages the gcov counters of the judged C++ scope out as `CoverageChunk` /
-`CoverageObject` / `CoverageDumpDone` events in the `fth coverage-system` text contract (§3a). Native persistence is
-libgcov's on-disk merge: every `MARK` flushes the counters into the `.gcda` files beside the `.gcno` in the twin's
-build cache (dump + reset), a chunk-0 window flushes and then pages those files, `DUMP_COVERAGE 0 0` zeroes the
-counters and deletes the files — so a dump process reads what earlier processes accumulated. The pure
-reference image (default) carries no instrumentation and answers `CoverageUnavailable`; the coverage twin is a
-second build cache with the `FPRIME_RUST_REFERENCE_COVERAGE` option and a GCC >= 12:
+```
+ReferenceDeployment.wasmSeq.RUN, "rust_components.wasm", BLOCK
+```
+
+## Testing
+
+Unit tests of every component, Rust and C++:
 
 ```bash
-cd FprimeRustReference/ReferenceDeployment
-CC=gcc-15 CXX=g++-15 fprime-util generate -DFPRIME_RUST_REFERENCE_COVERAGE=ON --build-cache "$PWD/../../build-fprime-automatic-native-cov"
-fprime-util build --build-cache "$PWD/../../build-fprime-automatic-native-cov" -j8
-# before the coverage run only: DUMP_COVERAGE 0 0 (zero + delete the .gcda files); never between runs
-# after a run that paced DUMP_COVERAGE windows (8 chunks each, start = 0, 8, 16, ... until CoverageDumpDone):
-fth coverage-system --record <events.jsonl dir> --gcno-root "$PWD/../../build-fprime-automatic-native-cov"     --project-root "$PWD/../.." --filter FprimeRustReference/Components/ --filter lib/fprime-rust/FprimeRust/     --filter build-fprime-automatic-native-cov/FprimeRustReference/Components/ --gcov gcov-15 --out <out>
+fprime-util generate --ut
+fprime-util check --all
 ```
 
-`BURST_CMD_U32(count, opcode, arg)` (test deployment only) replays one `FW_PACKET_COMMAND` packet `count` times
-(1..12) into `CdhCore.cmdDisp.seqCmdBuff[1]` from inside the deployment, so the plan can fill `RustMonitor`'s
-10-deep `SET_LIMIT` queue within one tick and prove the overflow hook (`OpCodeError(..., BUSY)` from the
-dispatcher); `BurstSent` reports the burst, `BurstResponsesOk`/`BurstResponsesError` count the dispatcher's
-responses (`seqCmdStatus[1]`); burst only hook-protected async commands such as `SET_LIMIT` — an async command
-without an overflow hook asserts when a burst exceeds its queue. Exit-time flush: a startup constructor
-(`constructor(101)`) registers libgcov and the atexit flush before the topology statics, so destructor
-increments are counted.
+F Prime builds the deployment for the unit tests too. This project keeps that build in the unit-test build cache, so
+`build-artifacts/` always holds the deployment of `fprime-util build`.
 
-Both caches install into the same `build-artifacts/` directory, so copy the twin's `bin/` and dictionary aside
-before building the other image. The filter-to-scope mapping and the `.gcno` locations are in
-`Components/RustTester/docs/sdd.md`. That SDD has no `## Tests` heading and no `fth:tests` markers, so `fth render-sdd-tests` leaves it untouched (reviewer note N-1): the harness tester is not a UUT component and its plan coverage is recorded in `test/int/plan.json` only (markers in every test, D-1 in `test/int/gcov-dump/`, L6-2 bursts).
+Sequences on the ground, against a simulated deployment (after `fprime-util build`):
+
+```bash
+(cd test/int/sequences && fprime-wasm test && fprime-wasm verify)
+```
+
+Integration tests run against a live GDS and flight software. After `fprime-util build`, start both in one terminal:
+
+```bash
+. fprime-venv/bin/activate
+fprime-gds --gui none --app build-artifacts/*/FprimeRustReference_ReferenceDeployment/bin/FprimeRustReference_ReferenceDeployment
+```
+
+and run the tests in a second one. They build the sequences themselves, so `fprime-wasm` must be installed (see
+[Sequences](#sequences)):
+
+```bash
+. fprime-venv/bin/activate
+pytest test/int --dictionary build-artifacts/*/FprimeRustReference_ReferenceDeployment/dict/ReferenceDeploymentTopologyDictionary.json
+```
+
+| Test | Function | Purpose |
+|---|---|---|
+| IT-1 | `test_is_streaming` | Rate groups drive the active and the queued Rust component |
+| IT-2 | `test_counter_commands` | Commands, events and telemetry of the active Rust component |
+| IT-3 | `test_counter_parameter` | A Rust handler reads a parameter set from the ground |
+| IT-4 | `test_counts_cross_languages_and_libraries` | A count goes Rust to C++ to Rust to Rust, across two libraries |
+| IT-5 | `test_monitor_limit` | The queued Rust component reports a count above the commanded limit |
+| IT-6 | `test_refused_commands` | A refusal by a Rust handler reaches the ground as a failed command |
+| IT-7 | `test_sequence_drives_rust_components` | A sequence on `wasmSeq` commands every Rust component and checks their telemetry |
+| IT-8 | `test_failed_sequence_leaves_the_components_running` | A panicking sequence leaves components and interpreter running |
+
+CI runs all of these on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Started by hand
+(*Run workflow*), it tests this project with any F Prime repository and revision in place of `lib/fprime`; the default is
+the tip of nasa/fprime `devel`.
+
+## Layout
+
+```
+FprimeRustReference/Components/        project components
+FprimeRustReference/Ports/             project port types
+FprimeRustReference/ReferenceDeployment/  topology, configuration and Main.cpp
+lib/fprime/                            submodule: nasa/fprime
+lib/fprime-rust/                       submodule: lestarch-autobot/fprime-rust
+lib/rust-utilities/                    second F Prime library with a Rust component
+test/int/                              integration tests
+test/int/sequences/                    sequences run by the integration tests
+```
+
+A Rust component is its FPP model annotated `@ fprime-rust`, an implementation `<Component>.rs` next to it, a
+`CMakeLists.txt` and, as for any component, unit tests and an SDD. The C++ shim is generated.
 
 ## License
 
-Apache 2.0 — same as F Prime and `fprime-rust`.
-
-## Command bursts (A22)
-
-L6-2 drives `rustTester.BURST_CMD_U32(12, 268529664, 7)` (twelve `rustMonitor.SET_LIMIT(7)` copies into cmdDisp's sequencer port 1). Plan rule: never burst an opcode whose target component lacks a `hook`/`drop` overflow policy for it — an `async command` without `hook` asserts when the burst exceeds its queue (FATAL in the twin); burst only hook-protected commands such as `SET_LIMIT`, count <= 12, and send no `rustCounter` command in the 2 s before a burst (`countOut` shares the monitor queue).
+Apache 2.0, same as F Prime and `fprime-rust`.

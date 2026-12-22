@@ -13,72 +13,81 @@
 namespace FprimeRustReference {
 
 class RustMonitorTester final : public RustMonitorGTestBase {
+  public:
+    // ----------------------------------------------------------------------
+    // Constants
+    // ----------------------------------------------------------------------
 
-public:
-  // ----------------------------------------------------------------------
-  // Constants
-  // ----------------------------------------------------------------------
+    // Maximum size of histories storing events, telemetry, and port outputs
+    static const FwSizeType MAX_HISTORY_SIZE = 32;  // UT-RM-5 records 11 responses and 10 events
 
-  // Maximum size of histories storing events, telemetry, and port outputs
-  static const FwSizeType MAX_HISTORY_SIZE = 32;  // UT-RM-5 records 11 responses and 10 events
+    // Instance ID supplied to the component instance under test
+    static const FwEnumStoreType TEST_INSTANCE_ID = 0;
 
-  // Instance ID supplied to the component instance under test
-  static const FwEnumStoreType TEST_INSTANCE_ID = 0;
+    // Queue depth supplied to the component instance under test
+    static const FwSizeType TEST_INSTANCE_QUEUE_DEPTH = 10;
 
-  // Queue depth supplied to the component instance under test
-  static const FwSizeType TEST_INSTANCE_QUEUE_DEPTH = 10;
+    // Mean answered to every sample
+    static constexpr F64 SAMPLE_MEAN = 2.5;
 
-public:
-  // ----------------------------------------------------------------------
-  // Construction and destruction
-  // ----------------------------------------------------------------------
+  public:
+    // ----------------------------------------------------------------------
+    // Construction and destruction
+    // ----------------------------------------------------------------------
 
-  //! Construct object RustMonitorTester
-  RustMonitorTester();
+    //! Construct object RustMonitorTester
+    RustMonitorTester();
 
-  //! Destroy object RustMonitorTester
-  ~RustMonitorTester();
+    //! Destroy object RustMonitorTester
+    ~RustMonitorTester();
 
-public:
-  // ----------------------------------------------------------------------
-  // Tests
-  // ----------------------------------------------------------------------
+  public:
+    // ----------------------------------------------------------------------
+    // Tests
+    // ----------------------------------------------------------------------
 
-  //! To do
-  //! UT-RM-1: SET_LIMIT(4) then run
-  void setLimit();
-  //! UT-RM-2: SET_LIMIT(0) rejected, limit unchanged
-  void setLimitZeroRejected();
-  //! UT-RM-3: counts below and above the limit
-  void countsAgainstLimit();
-  //! UT-RM-4: run drains the queue before run_handler, RunCount and Limit published
-  void runDrainsQueue();
+    //! UT-RM-1: SET_LIMIT(4) then run
+    void setLimit();
+    //! UT-RM-2: SET_LIMIT(0) rejected, limit unchanged
+    void setLimitZeroRejected();
+    //! UT-RM-3: counts below and above the limit
+    void countsAgainstLimit();
+    //! UT-RM-4: run drains the queue before run_handler, RunCount and Limit published
+    void runDrainsQueue();
 
-  //! UT-RM-5: eleventh SET_LIMIT on a full queue is answered BUSY by the overflow hook
-  void setLimitBusyOnFullQueue();
-private:
-  void run();
+    //! UT-RM-5: eleventh SET_LIMIT on a full queue is answered BUSY by the overflow hook
+    void setLimitBusyOnFullQueue();
+    //! UT-RM-6: counts forwarded on sampleOut, returned mean published
+    void countsForwardedAsSamples();
+    //! UT-RM-7: sampleOut unconnected
+    void unconnectedSampleOut();
 
-private:
-  // ----------------------------------------------------------------------
-  // Helper functions
-  // ----------------------------------------------------------------------
+  private:
+    void run();
 
-  //! Connect ports
-  void connectPorts();
+    //! Handler for from_sampleOut: answers SAMPLE_MEAN
+    F64 from_sampleOut_handler(FwIndexType portNum, U32 value) override;
 
-  //! Initialize components
-  void initComponents();
+  private:
+    // ----------------------------------------------------------------------
+    // Helper functions
+    // ----------------------------------------------------------------------
 
-private:
-  // ----------------------------------------------------------------------
-  // Member variables
-  // ----------------------------------------------------------------------
+    //! Connect ports
+    void connectPorts();
 
-  //! The component under test
-  RustMonitor component;
+    //! Initialize components
+    void initComponents();
+
+  private:
+    // ----------------------------------------------------------------------
+    // Member variables
+    // ----------------------------------------------------------------------
+
+    //! The component under test
+    RustMonitor component;
 };
 
-} // namespace FprimeRustReference
+}  // namespace FprimeRustReference
 
 #endif

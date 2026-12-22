@@ -4,8 +4,8 @@
 // \brief  cpp file for RustCounter component test harness implementation class
 // ======================================================================
 
-#include <limits>
 #include "RustCounterTester.hpp"
+#include <limits>
 #include "Fw/Test/UnitTest.hpp"
 
 namespace FprimeRustReference {
@@ -15,14 +15,14 @@ namespace FprimeRustReference {
 // ----------------------------------------------------------------------
 
 RustCounterTester::RustCounterTester()
-    : RustCounterGTestBase("RustCounterTester",
-                           RustCounterTester::MAX_HISTORY_SIZE),
-      component("RustCounter") {
-  this->initComponents();
-  this->connectPorts();
+    : RustCounterGTestBase("RustCounterTester", RustCounterTester::MAX_HISTORY_SIZE), component("RustCounter") {
+    this->initComponents();
+    this->connectPorts();
 }
 
-RustCounterTester::~RustCounterTester() { this->component.deinit(); }
+RustCounterTester::~RustCounterTester() {
+    this->component.deinit();
+}
 
 // ----------------------------------------------------------------------
 // Tests
@@ -61,7 +61,9 @@ void RustCounterTester::resetAfterBump() {
 void RustCounterTester::bumpWithinAndPastThreshold() {
     REQUIREMENT("REQ-RustCounter-002");
     REQUIREMENT("REQ-RustCounter-003");
-    COMMENT("UT-RC-2: THRESHOLD 10: BUMP(4) → Bumped(4); BUMP(6) → Bumped(10) (equality); BUMP(1) → Saturated(10, 10), counter 10; BUMP(0) → Bumped(10)");
+    COMMENT(
+        "UT-RC-2: THRESHOLD 10: BUMP(4) → Bumped(4); BUMP(6) → Bumped(10) (equality); BUMP(1) → Saturated(10, 10), "
+        "counter 10; BUMP(0) → Bumped(10)");
     this->paramSet_THRESHOLD(10, Fw::ParamValid::VALID);
     this->component.loadParameters();
     this->bump(4);
@@ -143,4 +145,4 @@ void RustCounterTester::ticks() {
     ASSERT_EVENTS_SIZE(0);
 }
 
-} // namespace FprimeRustReference
+}  // namespace FprimeRustReference

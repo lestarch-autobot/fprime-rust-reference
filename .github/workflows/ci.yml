@@ -1,0 +1,146 @@
+# Build, unit tests, sequence ground tests and GDS integration tests of the reference deployment, on nasa/fprime-actions and
+# in the shape of fprime-python-reference's workflow.
+# Runs on this repository's pushes/PRs and on dispatch, e.g. from the nasa/fprime external-CI orchestrator, which overlays an
+# exact F´ commit under lib/fprime. Dispatched runs build untrusted code: no secrets, no cache writes.
+name: "CI"
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.dispatch_id != '' && format('ext-ci {0} ({1}@{2})', inputs.dispatch_id, inputs.fprime_repository, inputs.fprime_ref) || '' }}
+
+on:
+  push:
+    branches: [main, devel]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      fprime_repository:
+        description: "F´ repository to overlay under lib/fprime (<owner>/<repo>); a fork for fork PRs"
+        type: string
+        default: nasa/fprime
+      fprime_ref:
+        description: "F´ ref to overlay; the orchestrator passes an exact commit SHA"
+        type: string
+        default: devel
+      fprime_pr_number:
+        description: "nasa/fprime PR number being tested (empty for branch runs); used to pick nasa/fprime-gds@pr-<N>"
+        type: string
+        default: ""
+      dispatch_id:
+        description: "Correlation id set by the orchestrator (informational)"
+        type: string
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.dispatch_id || github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: "1.100.0"
+
+jobs:
+  build-and-test:
+    name: "Build, Unit Tests and Integration Tests"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: "Setup output-cleaner"
+        uses: nasa/fprime-actions/output-cleaner@devel
+      - name: "Checkout project"
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: "Overlay requested F´ revision"
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.fprime_repository }}
+          ref: ${{ inputs.fprime_ref }}
+          path: lib/fprime
+          submodules: true
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: "Setup F´ toolchain"
+        uses: nasa/fprime-actions/setup@devel
+        with:
+          location: lib/fprime
+          ccache: ${{ github.event_name != 'workflow_dispatch' }}
+      - name: "Setup Rust toolchain"
+        run: rustup toolchain install "${RUST_TOOLCHAIN}" --profile minimal && rustup default "${RUST_TOOLCHAIN}"
+      # F´ pins the fprime-wasm release and its digest
+      - name: "Setup fprime-wasm"
+        uses: ./lib/fprime/.github/actions/setup-fprime-wasm
+      - name: "Install project requirements"
+        run: pip install -r requirements.txt
+      - name: "Upgrade fprime-gds to pr-<N> (if the F´ PR has a matching GDS branch)"
+        if: github.event_name == 'workflow_dispatch' && inputs.fprime_pr_number != ''
+        shell: bash
+        env:
+          PR_NUMBER: ${{ inputs.fprime_pr_number }}
+        run: |
+          set -euo pipefail
+          [[ "${PR_NUMBER}" =~ ^[0-9]+$ ]] || { echo "::error::fprime_pr_number must be numeric"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://api.github.com/repos/nasa/fprime-gds/branches/pr-${PR_NUMBER}")
+          if [ "${code}" = "200" ]; then
+            echo "Installing nasa/fprime-gds@pr-${PR_NUMBER}"
+            pip install --upgrade "git+https://github.com/nasa/fprime-gds.git@pr-${PR_NUMBER}"
+          else
+            echo "No nasa/fprime-gds pr-${PR_NUMBER} branch (HTTP ${code}); keeping the pinned version"
+          fi
+      # Links fail unless the executable holds one Rust archive and one Rust standard library
+      - name: "Build"
+        id: build
+        uses: nasa/fprime-actions/build@devel
+        with:
+          jobs: "8"
+      # F´ component checklist 5.2, as in fprime-python-reference: relayed to the F´ commit a dispatcher asked for
+      - name: "Checklist evidence (deployment)"
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: nasa/fprime-actions/checklist-evidence@devel
+        with:
+          kind: deployment
+          status: ${{ steps.build.outcome }}
+          project: lib/fprime
+          root: "."
+          name: ReferenceDeployment
+          platform: Linux
+          topology: ReferenceDeployment.ReferenceDeployment
+          commit: ${{ inputs.fprime_ref }}
+      - name: "Unit Tests"
+        uses: nasa/fprime-actions/run-unit-tests@devel
+        with:
+          jobs: "8"
+      - name: "Sequence ground tests"
+        working-directory: test/int/sequences
+        run: |
+          fprime-wasm build
+          fprime-wasm verify
+          fprime-wasm test
+      # Ready once telemetry of a Rust component has come through the GDS
+      - name: "Integration Tests"
+        uses: nasa/fprime-actions/run-integration-tests@devel
+        with:
+          gds-working-directory: "."
+          test-working-directory: "."
+          binary: "build-artifacts/*/FprimeRustReference_ReferenceDeployment/bin/FprimeRustReference_ReferenceDeployment"
+          gds-args: "--dictionary build-artifacts/*/*/dict/ReferenceDeploymentTopologyDictionary.json"
+          startup-delay: "2"
+          ready-check: "fprime-cli channels --dictionary build-artifacts/*/*/dict/ReferenceDeploymentTopologyDictionary.json --logs gds-logs -s rustCounter.TickCount -t 5 | grep -q rustCounter.TickCount"
+          pytest-args: "test/int --dictionary build-artifacts/*/*/dict/ReferenceDeploymentTopologyDictionary.json --logs gds-logs"
+      # Tar the logs first: GDS log filenames contain colons, which upload-artifact rejects
+      - name: "Bundle logs"
+        if: always()
+        run: |
+          if [ -d gds-logs ]; then
+            tar -czf gds-logs.tar.gz gds-logs
+          fi
+      - name: "Archive logs"
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fprime-rust-reference-logs
+          path: gds-logs.tar.gz
+          if-no-files-found: ignore
+          retention-days: 5

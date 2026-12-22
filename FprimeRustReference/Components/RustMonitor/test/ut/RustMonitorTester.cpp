@@ -4,8 +4,8 @@
 // \brief  cpp file for RustMonitor component test harness implementation class
 // ======================================================================
 
-#include <limits>
 #include "RustMonitorTester.hpp"
+#include <limits>
 #include "Fw/Test/UnitTest.hpp"
 
 namespace FprimeRustReference {
@@ -15,14 +15,14 @@ namespace FprimeRustReference {
 // ----------------------------------------------------------------------
 
 RustMonitorTester::RustMonitorTester()
-    : RustMonitorGTestBase("RustMonitorTester",
-                           RustMonitorTester::MAX_HISTORY_SIZE),
-      component("RustMonitor") {
-  this->initComponents();
-  this->connectPorts();
+    : RustMonitorGTestBase("RustMonitorTester", RustMonitorTester::MAX_HISTORY_SIZE), component("RustMonitor") {
+    this->initComponents();
+    this->connectPorts();
 }
 
-RustMonitorTester::~RustMonitorTester() { this->component.deinit(); }
+RustMonitorTester::~RustMonitorTester() {
+    this->component.deinit();
+}
 
 // ----------------------------------------------------------------------
 // Tests
@@ -62,7 +62,9 @@ void RustMonitorTester::setLimitZeroRejected() {
 void RustMonitorTester::countsAgainstLimit() {
     REQUIREMENT("REQ-RustMonitor-003");
     REQUIREMENT("REQ-RustMonitor-004");
-    COMMENT("UT-RM-3: countIn(3) then run with limit 4: LastCount 3, no LimitExceeded; countIn(10) then run: LimitExceeded(10, 4), Exceedances 1");
+    COMMENT(
+        "UT-RM-3: countIn(3) then run with limit 4: LastCount 3, no LimitExceeded; countIn(10) then run: "
+        "LimitExceeded(10, 4), Exceedances 1");
     this->sendCmd_SET_LIMIT(0, 10, 4);
     this->run();
     this->clearHistory();
@@ -82,7 +84,9 @@ void RustMonitorTester::countsAgainstLimit() {
 
 void RustMonitorTester::runDrainsQueue() {
     REQUIREMENT("REQ-RustMonitor-005");
-    COMMENT("UT-RM-4: two counts queued, one run: both handled before run_handler, RunCount 1, Limit published; run with an empty queue: RunCount 2");
+    COMMENT(
+        "UT-RM-4: two counts queued, one run: both handled before run_handler, RunCount 1, Limit published; run with "
+        "an empty queue: RunCount 2");
     this->invoke_to_countIn(0, 1);
     this->invoke_to_countIn(0, 2);
     ASSERT_TLM_LastCount_SIZE(0);
@@ -101,7 +105,9 @@ void RustMonitorTester::runDrainsQueue() {
 void RustMonitorTester::setLimitBusyOnFullQueue() {
     REQUIREMENT("REQ-RustMonitor-007");
     REQUIREMENT("REQ-FprimeRust-032");
-    COMMENT("UT-RM-5: ten SET_LIMITs fill the queue; the eleventh gets BUSY from the Rust overflow hook, no assert; run dispatches the ten");
+    COMMENT(
+        "UT-RM-5: ten SET_LIMITs fill the queue; the eleventh gets BUSY from the Rust overflow hook, no assert; run "
+        "dispatches the ten");
     this->clearHistory();
     for (FwSizeType i = 0; i < TEST_INSTANCE_QUEUE_DEPTH; i++) {
         this->sendCmd_SET_LIMIT(0, static_cast<U32>(i), static_cast<U32>(i + 1));
@@ -116,5 +122,37 @@ void RustMonitorTester::setLimitBusyOnFullQueue() {
     ASSERT_EVENTS_LimitSet(TEST_INSTANCE_QUEUE_DEPTH - 1, TEST_INSTANCE_QUEUE_DEPTH);
 }
 
+void RustMonitorTester::countsForwardedAsSamples() {
+    REQUIREMENT("REQ-RustMonitor-008");
+    COMMENT("UT-RM-6: each count is sent on sampleOut and the returned mean is published");
+    this->clearHistory();
+    this->invoke_to_countIn(0, 6);
+    this->run();
+    ASSERT_from_sampleOut_SIZE(1);
+    ASSERT_from_sampleOut(0, 6);
+    ASSERT_TLM_MeanCount_SIZE(1);
+    ASSERT_TLM_MeanCount(0, SAMPLE_MEAN);
+}
 
-} // namespace FprimeRustReference
+void RustMonitorTester::unconnectedSampleOut() {
+    REQUIREMENT("REQ-RustMonitor-008");
+    COMMENT("UT-RM-7: with sampleOut unconnected a count is still handled, without assert and without MeanCount");
+    this->clearHistory();
+    RustMonitor unconnected("unconnected");
+    unconnected.init(TEST_INSTANCE_QUEUE_DEPTH, TEST_INSTANCE_ID + 1);
+    unconnected.set_tlmOut_OutputPort(0, this->get_from_tlmOut(0));
+    unconnected.set_timeCaller_OutputPort(0, this->get_from_timeCaller(0));
+    unconnected.get_countIn_InputPort(0)->invoke(6);
+    unconnected.get_run_InputPort(0)->invoke(0);
+    ASSERT_TLM_LastCount_SIZE(1);
+    ASSERT_from_sampleOut_SIZE(0);
+    ASSERT_TLM_MeanCount_SIZE(0);
+    unconnected.deinit();
+}
+
+F64 RustMonitorTester::from_sampleOut_handler(FwIndexType portNum, U32 value) {
+    this->pushFromPortEntry_sampleOut(value);
+    return SAMPLE_MEAN;
+}
+
+}  // namespace FprimeRustReference
