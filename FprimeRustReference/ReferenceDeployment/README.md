@@ -16,4 +16,6 @@ over TCP), `FileHandling` (file uplink and downlink, parameter database) and `Da
 | `cmdSeq` | `Svc.CmdSequencer` | binary command sequences |
 
 `CdhCoreConfig` raises the command dispatcher's queue depth to 20: `rustMonitor` answers up to ten queued commands in one
-burst. File uplink, downlink and the parameter file are restricted to the directory the flight software runs in.
+burst. It raises the event manager's to 50: a sequence logs more events at once than the default of 10 holds, and those that
+do not fit are dropped. File uplink, downlink and the parameter file are restricted to the directory the flight software runs
+in.

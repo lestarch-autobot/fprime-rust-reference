@@ -7,7 +7,8 @@ module CdhCoreConfig {
         # A queued component draining its 10-deep queue answers up to 10 commands in one burst; the dispatcher holds
         # those responses on top of the dispatches in flight
         constant cmdDisp     = 20
-        constant events      = 10
+        # A sequence issues commands back to back: rust_components logs about 18 events within 0.3 ms
+        constant events      = 50
         constant tlmSend     = 10
         constant $health     = 25
     }
