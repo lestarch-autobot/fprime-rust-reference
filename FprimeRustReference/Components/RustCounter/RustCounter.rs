@@ -56,4 +56,8 @@ impl Component for RustCounter {
         self.report(ctx);
         CmdResponse::Ok
     }
+
+    fn PANIC_cmd_handler(&mut self, _ctx: &mut Context<'_>) -> CmdResponse {
+        panic!("commanded with the counter at {}", self.counter)
+    }
 }

@@ -48,9 +48,13 @@ fprime-util generate
 fprime-util build
 ```
 
-The first `fprime-util generate` downloads the `spacewasm` crates from crates.io. Every link ends with a check that the executable holds one
-Rust archive, one Rust standard library and the `spacewasm` version F Prime pins; the build fails otherwise. See
-[the fprime-rust SDD](https://github.com/lestarch-autobot/fprime-rust/blob/devel/docs/sdd.md#one-rust-standard-library-shared-with-f-primes-wasmsequencer).
+The first `fprime-util build` downloads the `spacewasm` crates from crates.io. F Prime builds all Rust code of the deployment
+into one static archive, as [Rust Code in F Prime Executables](https://github.com/lestarch-autobot/fprime/blob/rust-archive/docs/user-manual/build-system/rust.md)
+describes.
+
+> [!NOTE]
+> `lib/fprime` is the branch `rust-archive` of [`lestarch-autobot/fprime`](https://github.com/lestarch-autobot/fprime/tree/rust-archive),
+> which adds this to F Prime. It returns to `nasa/fprime` once F Prime has it.
 
 ## Running
 
@@ -67,6 +71,10 @@ fprime-gds --app build-artifacts/*/FprimeRustReference_ReferenceDeployment/bin/F
 
 Send `ReferenceDeployment.rustCounter.BUMP` from the *Commanding* tab, then watch `Counter`, `LastCount` and `Mean` under
 *Channels* and the components' events under *Events*.
+
+`ReferenceDeployment.rustCounter.PANIC` makes the Rust component panic. The panic is an F Prime assertion: the FATAL event
+`AF_ASSERT_0` names the line in `RustCounter.rs`, and `Svc.FatalHandler` ends the flight software one second later. Start the
+GDS again to go on.
 
 ## Sequences
 
@@ -131,10 +139,13 @@ pytest test/int --dictionary build-artifacts/*/FprimeRustReference_ReferenceDepl
 | IT-6 | `test_refused_commands` | A refusal by a Rust handler reaches the ground as a failed command |
 | IT-7 | `test_sequence_drives_rust_components` | A sequence on `wasmSeq` commands every Rust component and checks their telemetry |
 | IT-8 | `test_failed_sequence_leaves_the_components_running` | A panicking sequence leaves components and interpreter running |
+| IT-9 | `test_panic_is_a_fatal_event` | A panic in a Rust command handler reaches the ground as a FATAL event at its Rust source location |
+
+IT-9 runs last because it ends the flight software. Start the GDS again before the next run.
 
 CI runs all of these on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Started by hand
-(*Run workflow*), it tests this project with any F Prime repository and revision in place of `lib/fprime`; the default is
-the tip of nasa/fprime `devel`.
+(*Run workflow*), it tests this project with any F Prime repository and revision in place of `lib/fprime`; it has to have
+`register_fprime_rust_crate`. The default is the tip of `rust-archive` in `lestarch-autobot/fprime`.
 
 ## Layout
 
@@ -142,7 +153,7 @@ the tip of nasa/fprime `devel`.
 FprimeRustReference/Components/        project components
 FprimeRustReference/Ports/             project port types
 FprimeRustReference/ReferenceDeployment/  topology, configuration and Main.cpp
-lib/fprime/                            submodule: nasa/fprime
+lib/fprime/                            submodule: lestarch-autobot/fprime, branch rust-archive
 lib/fprime-rust/                       submodule: lestarch-autobot/fprime-rust
 lib/rust-utilities/                    second F Prime library with a Rust component
 test/int/                              integration tests
