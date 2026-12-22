@@ -132,17 +132,14 @@ jobs:
       - name: "Panic integration test"
         shell: bash
         run: |
-          fprime-gds --gui none --logs gds-logs/panic --app build-artifacts/*/*/bin/FprimeRustReference_ReferenceDeployment \
-            > gds-panic.log 2>&1 &
-          trap 'kill %1 2>/dev/null || true' EXIT
           DICTIONARY=$(echo build-artifacts/*/*/dict/ReferenceDeploymentTopologyDictionary.json)
-          for ATTEMPT in $(seq 30); do
-            if fprime-cli channels --dictionary "${DICTIONARY}" -s rustCounter.TickCount -t 5 | grep -q rustCounter.TickCount; then
-              break
-            fi
-            sleep 1
-          done
-          timeout 120s pytest test/int/panic_integration_test.py --dictionary "${DICTIONARY}"
+          # The GDS of the step above may still be shutting down
+          timeout 60s bash -c 'while ss -ltnH "sport = :50000" | grep -q .; do sleep 1; done'
+          fprime-gds --gui none --logs gds-logs --app build-artifacts/*/*/bin/FprimeRustReference_ReferenceDeployment \
+            > gds-logs/panic-gds.log 2>&1 &
+          trap 'kill %1 2>/dev/null || true; cat gds-logs/panic-gds.log' EXIT
+          timeout 60s bash -c "until fprime-cli channels --dictionary ${DICTIONARY} --logs gds-logs -s rustCounter.TickCount -t 5 | grep -q rustCounter.TickCount; do sleep 1; done"
+          timeout 120s pytest test/int/panic_integration_test.py --dictionary "${DICTIONARY}" --logs gds-logs
       # Tar the logs first: GDS log filenames contain colons, which upload-artifact rejects
       - name: "Bundle logs"
         if: always()
