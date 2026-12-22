@@ -27,20 +27,13 @@ flowchart LR
 
 ## Building
 
-The build needs a [Rust toolchain](https://www.rust-lang.org/tools/install), 1.87 or newer, with `cargo` on the `PATH`.
+The build needs a [Rust toolchain](https://www.rust-lang.org/tools/install), 1.87 or newer, with `cargo` on the `PATH`. CI
+builds this project with 1.100.0; `fprime-rust`'s CI builds its fixture project, `Svc.WasmSequencer` included, with 1.87.0.
 
-Clone the project using `fprime-bootstrap`, which installs `requirements.txt` into a virtual environment:
-
-```bash
-pip install -U fprime-bootstrap
-fprime-bootstrap clone https://github.com/lestarch-autobot/fprime-rust-reference.git
-cd fprime-rust-reference
-```
-
-Or by hand:
+Clone the `devel` branch with its submodules, and install `requirements.txt` into a virtual environment:
 
 ```bash
-git clone --recurse-submodules https://github.com/lestarch-autobot/fprime-rust-reference.git
+git clone --branch devel --recurse-submodules https://github.com/lestarch-autobot/fprime-rust-reference.git
 cd fprime-rust-reference
 python3 -m venv fprime-venv
 . fprime-venv/bin/activate
@@ -55,7 +48,7 @@ fprime-util generate
 fprime-util build
 ```
 
-The first build downloads the `spacewasm` crates from crates.io. Every link ends with a check that the executable holds one
+The first `fprime-util generate` downloads the `spacewasm` crates from crates.io. Every link ends with a check that the executable holds one
 Rust archive, one Rust standard library and the `spacewasm` version F Prime pins; the build fails otherwise. See
 [the fprime-rust SDD](https://github.com/lestarch-autobot/fprime-rust/blob/devel/docs/sdd.md#one-rust-standard-library-shared-with-f-primes-wasmsequencer).
 
@@ -65,8 +58,12 @@ From the root of the project, start the GDS, which also starts the flight softwa
 
 ```bash
 . fprime-venv/bin/activate
-fprime-gds
+fprime-gds --app build-artifacts/*/FprimeRustReference_ReferenceDeployment/bin/FprimeRustReference_ReferenceDeployment
 ```
+
+> [!NOTE]
+> The flight software runs in the directory of its executable, so uplinked files and `PrmDb.dat` are stored there. Without
+> `--app`, `fprime-gds` looks for the only file in that directory and stops with `Multiple app candidates` once there are more.
 
 Send `ReferenceDeployment.rustCounter.BUMP` from the *Commanding* tab, then watch `Counter`, `LastCount` and `Mean` under
 *Channels* and the components' events under *Events*.
@@ -83,8 +80,13 @@ cargo install --locked fprime-wasm@0.2.0-rc.8
 (cd test/int/sequences && fprime-wasm build)
 ```
 
-To run one by hand, uplink `test/int/sequences/target/wasm32v1-none/release/rust_components.wasm` from the *Uplink* tab with
-destination `rust_components.wasm`, then send `ReferenceDeployment.wasmSeq.RUN` with arguments `rust_components.wasm`, `BLOCK`.
+To run one by hand, uplink `test/int/sequences/target/wasm32v1-none/release/rust_components.wasm` from the *Uplink* tab. The
+destination there is a folder: enter `.`, the directory the flight software runs in. The event `FileReceived` names
+`./rust_components.wasm`. Then send this command from the *Commanding* tab:
+
+```
+ReferenceDeployment.wasmSeq.RUN, "rust_components.wasm", BLOCK
+```
 
 ## Testing
 
@@ -95,15 +97,27 @@ fprime-util generate --ut
 fprime-util check --all
 ```
 
+F Prime builds the deployment for the unit tests too. This project keeps that build in the unit-test build cache, so
+`build-artifacts/` always holds the deployment of `fprime-util build`.
+
 Sequences on the ground, against a simulated deployment (after `fprime-util build`):
 
 ```bash
 (cd test/int/sequences && fprime-wasm test && fprime-wasm verify)
 ```
 
-Integration tests, with the GDS and flight software running:
+Integration tests run against a live GDS and flight software. After `fprime-util build`, start both in one terminal:
 
 ```bash
+. fprime-venv/bin/activate
+fprime-gds --gui none --app build-artifacts/*/FprimeRustReference_ReferenceDeployment/bin/FprimeRustReference_ReferenceDeployment
+```
+
+and run the tests in a second one. They build the sequences themselves, so `fprime-wasm` must be installed (see
+[Sequences](#sequences)):
+
+```bash
+. fprime-venv/bin/activate
 pytest test/int --dictionary build-artifacts/*/FprimeRustReference_ReferenceDeployment/dict/ReferenceDeploymentTopologyDictionary.json
 ```
 
@@ -118,7 +132,9 @@ pytest test/int --dictionary build-artifacts/*/FprimeRustReference_ReferenceDepl
 | IT-7 | `test_sequence_drives_rust_components` | A sequence on `wasmSeq` commands every Rust component and checks their telemetry |
 | IT-8 | `test_failed_sequence_leaves_the_components_running` | A panicking sequence leaves components and interpreter running |
 
-CI runs all of these on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+CI runs all of these on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Started by hand
+(*Run workflow*), it tests this project with any F Prime repository and revision in place of `lib/fprime`; the default is
+the tip of nasa/fprime `devel`.
 
 ## Layout
 

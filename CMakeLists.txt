@@ -15,6 +15,12 @@ project(FprimeRustReference C CXX)
 ###
 include("${CMAKE_CURRENT_LIST_DIR}/lib/fprime/cmake/FPrime.cmake")
 
+# F Prime installs the deployment of every build cache into build-artifacts. Keep the one ``fprime-util check --all``
+# builds in the unit-test build cache, so that it does not replace the deployment of ``fprime-util build``.
+if (BUILD_TESTING)
+    set(FPRIME_INSTALL_DEST "${CMAKE_BINARY_DIR}/build-artifacts")
+endif()
+
 # Set up the Rust integration: registers the fprime_rust build target.  This must happen *between*
 # ``FPrime.cmake`` and ``fprime_setup_included_code()``, the same shape as fprime-python-reference's
 # ``include(FprimePython)``.  No FPRIME_ENABLE_JSON_MODEL_GENERATION: fprime-rust reads the FPP model

@@ -23,6 +23,8 @@ Cargo.lock
 
 # Logs / runtime
 logs/
+gds-logs/
+gds-logs.tar.gz
 
 # Editor / OS
 .vscode/

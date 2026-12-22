@@ -15,7 +15,10 @@ rustflags = [
 ]
 
 [env]
-# The F Prime release the sequences fly on.
+# The F Prime release the sequences fly on: fprime-wasm derives from it the interpreter version it compiles and verifies for.
+# lib/fprime is a development commit after 4.4.0. It pins spacewasm 0.8.0-rc.6, which fprime-wasm knows as
+# the interpreter of 4.5.0; 4.4.0, or the `v4.4.0-...` version in the dictionary, would select spacewasm 0.7.1.
+# F Prime's own TestDeploymentsProject/Ref/test/int/rust uses the same value.
 FPRIME_VERSION = "4.5.0"
 
 # How `wasm-opt` optimises release builds.
