@@ -55,6 +55,8 @@ class RustCounterTester final : public RustCounterGTestBase {
     void thresholdValidityReported();
     //! UT-RC-5: three ticks
     void ticks();
+    //! UT-RC-7: PANIC, does not return
+    void panic();
 
   private:
     void bump(U32 amount);
