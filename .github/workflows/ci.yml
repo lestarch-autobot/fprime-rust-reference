@@ -140,6 +140,16 @@ jobs:
           trap 'kill %1 2>/dev/null || true; cat gds-logs/panic-gds.log' EXIT
           timeout 60s bash -c "until fprime-cli channels --dictionary ${DICTIONARY} --logs gds-logs -s rustCounter.TickCount -t 5 | grep -q rustCounter.TickCount; do sleep 1; done"
           timeout 120s pytest test/int/panic_integration_test.py --dictionary "${DICTIONARY}" --logs gds-logs
+      # The deployment of the unit-test build runs on after the FATAL event, which shows what the panic itself does
+      - name: "Panicked thread integration test"
+        shell: bash
+        run: |
+          DEPLOYMENT=$(echo build-fprime-automatic-native-ut/build-artifacts/*/FprimeRustReference_ReferenceDeployment)
+          timeout 60s bash -c 'while ss -ltnH "sport = :50000" | grep -q .; do sleep 1; done'
+          fprime-gds --gui none --logs gds-logs --deployment "${DEPLOYMENT}" --app "${DEPLOYMENT}/bin/FprimeRustReference_ReferenceDeployment" \
+            > gds-logs/panicked-thread-gds.log 2>&1 &
+          trap 'kill %1 2>/dev/null || true; cat gds-logs/panicked-thread-gds.log' EXIT
+          timeout 120s pytest test/int/test_build --dictionary "${DEPLOYMENT}"/dict/*.json --logs gds-logs
       # Tar the logs first: GDS log filenames contain colons, which upload-artifact rejects
       - name: "Bundle logs"
         if: always()

@@ -143,6 +143,28 @@ pytest test/int --dictionary build-artifacts/*/FprimeRustReference_ReferenceDepl
 
 IT-9 runs last because it ends the flight software. Start the GDS again before the next run.
 
+With `Svc.FatalHandler`, IT-9 cannot show what the panic itself does to the process. In the unit-test build the deployment has
+a FATAL handler that does nothing (`ReferenceDeployment/CdhCoreConfig/test`), and one more test runs against it. After
+`fprime-util generate --ut` and `fprime-util check --all`, start this deployment instead:
+
+```bash
+DEPLOYMENT=$(echo build-fprime-automatic-native-ut/build-artifacts/*/FprimeRustReference_ReferenceDeployment)
+fprime-gds --gui none --deployment $DEPLOYMENT --app $DEPLOYMENT/bin/FprimeRustReference_ReferenceDeployment
+```
+
+and in the second terminal:
+
+```bash
+DEPLOYMENT=$(echo build-fprime-automatic-native-ut/build-artifacts/*/FprimeRustReference_ReferenceDeployment)
+pytest test/int/test_build --dictionary $DEPLOYMENT/dict/ReferenceDeploymentTopologyDictionary.json
+```
+
+| Test | Function | Purpose |
+|---|---|---|
+| IT-10 | `test_panic_only_stops_its_thread` | After a panic the process runs on and the other components respond; only the panicked component does not |
+
+The panicked component's queue fills up, so its callers raise more FATAL events later. Start the GDS again before the next run.
+
 CI runs all of these on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Started by hand
 (*Run workflow*), it tests this project with any F Prime repository and revision in place of `lib/fprime`; it has to have
 `register_fprime_rust_crate`. The default is the tip of `rust-archive` in `lestarch-autobot/fprime`.
@@ -157,6 +179,7 @@ lib/fprime/                            submodule: lestarch-autobot/fprime, branc
 lib/fprime-rust/                       submodule: lestarch-autobot/fprime-rust
 lib/rust-utilities/                    second F Prime library with a Rust component
 test/int/                              integration tests
+test/int/test_build/                   integration test of the unit-test build's deployment
 test/int/sequences/                    sequences run by the integration tests
 ```
 

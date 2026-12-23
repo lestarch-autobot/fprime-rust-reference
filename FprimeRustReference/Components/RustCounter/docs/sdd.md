@@ -18,7 +18,7 @@ end to end in the reference deployment.
 | REQ-RustCounter-005 | Each `tick` shall increment `TickCount` and publish `TickCount` and `Counter`. | Unit Test; Integration Test: IT-1 |
 | REQ-RustCounter-006 | A THRESHOLD update shall take effect on the next BUMP. | Unit Test; Integration Test: IT-3 |
 | REQ-RustCounter-007 | RustCounter shall publish `ThresholdValid`, the validity of THRESHOLD as read by its handler, with every `Counter` sample (RESET, BUMP and tick). | Unit Test |
-| REQ-RustCounter-008 | PANIC shall raise an F Prime assertion at its source line in `RustCounter.rs`, which the deployment reports as a FATAL event. | Unit Test; Integration Test: IT-9 |
+| REQ-RustCounter-008 | PANIC shall raise an F Prime assertion at its source line in `RustCounter.rs`, which the deployment reports as a FATAL event. Only the component's thread shall stop. | Unit Test; Integration Test: IT-9, IT-10 |
 
 Command table (REQ-RustCounter-001..003, 008): `RESET`, `BUMP(amount: U32, 0..=4294967295)`, `PANIC`. Event table:
 `ResetIssued`, `Bumped(value)`, `Saturated(value, threshold)`. Telemetry table: `Counter`, `TickCount`, `ThresholdValid`.
@@ -104,6 +104,7 @@ Run through the GDS from [`test/int`](../../../../test/int):
 | IT-4 | `test_counts_cross_languages_and_libraries` | A count goes Rust to C++ to Rust to Rust, across two libraries |
 | IT-7 | `test_sequence_drives_rust_components` | A WebAssembly sequence on `Svc.WasmSequencer` commands every Rust component |
 | IT-9 | `test_panic_is_a_fatal_event` | A panic in a Rust command handler reaches the ground as a FATAL event at its Rust source location |
+| IT-10 | `test_panic_only_stops_its_thread` | After a panic the process runs on and the other components respond; only this component does not. Runs against the unit-test build's deployment, whose FATAL handler does nothing |
 
 ## Unit-test list
 
