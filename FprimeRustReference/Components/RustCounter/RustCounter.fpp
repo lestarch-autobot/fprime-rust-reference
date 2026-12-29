@@ -49,6 +49,9 @@ module FprimeRustReference {
       amount: U32 @< Amount to add
     ) opcode 1
 
+    @ Panic. Shows how a software error in Rust becomes a FATAL event, and ends the flight software
+    async command PANIC opcode 2
+
     # ----------------------------------------------------------------------
     # Events
     # ----------------------------------------------------------------------

@@ -130,6 +130,13 @@ void RustCounterTester::thresholdValidityReported() {
     ASSERT_TLM_ThresholdValid(1, Fw::ParamValid::VALID);
 }
 
+void RustCounterTester::panic() {
+    COMMENT("UT-RC-7: PANIC raises an assertion at its line of RustCounter.rs");
+    REQUIREMENT("REQ-RustCounter-008");
+    this->sendCmd_PANIC(0, 1);
+    (void)this->component.doDispatch();
+}
+
 void RustCounterTester::ticks() {
     REQUIREMENT("REQ-RustCounter-005");
     COMMENT("UT-RC-5: three tick calls: TickCount 1, 2, 3 and Counter written each time; no countOut");

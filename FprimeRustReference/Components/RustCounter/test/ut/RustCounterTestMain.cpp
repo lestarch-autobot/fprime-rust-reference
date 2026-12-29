@@ -24,6 +24,10 @@ TEST(Nominal, UT_RC_6_thresholdValidityReported) {
 TEST(Nominal, UT_RC_5_ticks) {
     FprimeRustReference::RustCounterTester().ticks();
 }
+TEST(DeathTest, UT_RC_7_panicAssertsAtRustLocation) {
+    // No assert hook is registered, so the assertion prints the location and ends the process
+    ASSERT_DEATH(FprimeRustReference::RustCounterTester().panic(), "RustCounter\\.rs:[0-9]+");
+}
 
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
